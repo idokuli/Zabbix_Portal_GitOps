@@ -1,0 +1,20 @@
+---
+# DR environment — merged on top of charts/zabbix-portal/values.yaml by ArgoCD.
+# Image tags on lines marked "# MANAGED BY CI" are updated automatically by the
+# CI pipeline after each successful image build. ArgoCD sync for DR requires
+# manual approval — update here triggers a pending sync, not an automatic rollout.
+
+backend:
+  image:
+    tag: "latest"   # MANAGED BY CI — do not edit
+
+  replicaCount: 1
+
+  env:
+    LOG_LEVEL: "WARNING"   # DR: passive environment — warnings and errors only
+
+frontend:
+  image:
+    tag: "latest"   # MANAGED BY CI — do not edit
+
+  replicaCount: 1

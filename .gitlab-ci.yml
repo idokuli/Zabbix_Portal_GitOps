@@ -1,0 +1,84 @@
+stages:
+  - lint
+  - validate
+
+# =============================================================================
+# Project-level variables — edit these values and the pipeline will work.
+# =============================================================================
+variables:
+  RUNNER_TAG: "<your-runner-tag>"       # GitLab runner tag (e.g. docker, staging-runner)
+  HELM_IMAGE: "<your-helm-image>"       # internal Helm image (e.g. your-registry/helm:latest)
+  PYTHON_IMAGE: "<your-python-image>"   # internal Python image (e.g. your-registry/python:3.12-slim)
+                                        # must have pip available — yamllint is installed at runtime
+
+.base:
+  tags:
+    - $RUNNER_TAG
+
+# =============================================================================
+# yamllint — validates pure-YAML files (argocd/ and environments/).
+# Helm template files are excluded: the {{ }} Go syntax is not valid YAML.
+# Those are covered by helm:lint and helm:template below.
+# =============================================================================
+yamllint:
+  extends: .base
+  image:
+    name: $PYTHON_IMAGE
+    entrypoint: [""]
+  stage: lint
+  script:
+    - pip install yamllint --quiet
+    - echo "── Linting argocd/ ──────────────────────────────────"
+    - yamllint -c .yamllint.yaml argocd/
+    - echo "── Linting environments/ ────────────────────────────"
+    - yamllint -c .yamllint.yaml environments/
+    - echo "── yamllint passed."
+  rules:
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+# =============================================================================
+# helm:lint — validates chart structure and values for each sub-chart and
+# the umbrella chart.
+# =============================================================================
+helm:lint:
+  extends: .base
+  image:
+    name: $HELM_IMAGE
+    entrypoint: [""]
+  stage: lint
+  script:
+    - echo "── Linting backend chart ────────────────────────────"
+    - helm lint helm-charts/backend/
+    - echo "── Linting frontend chart ───────────────────────────"
+    - helm lint helm-charts/frontend/
+    - echo "── Linting umbrella chart ───────────────────────────"
+    - helm lint helm-charts/zabbix-portal/
+    - echo "── helm lint passed."
+  rules:
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+# =============================================================================
+# helm:template — renders the umbrella chart with each environment's values
+# to catch any template errors that lint alone won't catch.
+# =============================================================================
+helm:template:
+  extends: .base
+  image:
+    name: $HELM_IMAGE
+    entrypoint: [""]
+  stage: validate
+  needs:
+    - helm:lint
+  script:
+    - echo "── Templating staging ───────────────────────────────"
+    - helm template zabbix-portal helm-charts/zabbix-portal/ -f environments/staging/values.yaml > /dev/null
+    - echo "── Templating production ────────────────────────────"
+    - helm template zabbix-portal helm-charts/zabbix-portal/ -f environments/production/values.yaml > /dev/null
+    - echo "── Templating dr ────────────────────────────────────"
+    - helm template zabbix-portal helm-charts/zabbix-portal/ -f environments/dr/values.yaml > /dev/null
+    - echo "── helm template passed for all environments."
+  rules:
+    - if: $CI_COMMIT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"

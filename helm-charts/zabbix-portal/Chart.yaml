@@ -1,0 +1,14 @@
+apiVersion: v2
+# PROJECT-SPECIFIC: rename 'name' and 'description' when reusing for a new project.
+name: zabbix-portal
+description: Application umbrella chart
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+# Sub-charts are vendored in charts/ — no repository field needed.
+# Run `helm dep build` only if you remove the charts/ directory (re-vendors from file://).
+dependencies:
+  - name: backend
+    version: "0.1.0"
+  - name: frontend
+    version: "0.1.0"

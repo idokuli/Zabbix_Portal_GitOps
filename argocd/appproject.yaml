@@ -1,0 +1,47 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: zabbix-portal                  # PROJECT-SPECIFIC: rename if needed
+  namespace: argocd                    # PROJECT-SPECIFIC: ArgoCD installation namespace
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  description: "zabbix-portal — managed by ArgoCD GitOps"
+
+  sourceRepos:
+    - "<your-gitops-repo-url>"         # PROJECT-SPECIFIC: URL of this GitOps repo
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "zabbix-portal-staging"
+    - server: https://kubernetes.default.svc
+      namespace: "zabbix-portal-production"
+    - server: "<your-dr-cluster-api>"  # PROJECT-SPECIFIC: DR cluster API URL
+      namespace: "zabbix-portal-dr"
+
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+
+  namespaceResourceWhitelist:
+    - group: "*"
+      kind: "*"
+
+  orphanedResources:
+    warn: true
+
+  roles:
+    - name: read-only
+      description: "Read-only access"
+      policies:
+        - p, proj:zabbix-portal:read-only, applications, get, zabbix-portal/*, allow
+      groups:
+        - zabbix-portal-viewers
+    - name: deploy
+      description: "Deployment access (trigger manual syncs)"
+      policies:
+        - p, proj:zabbix-portal:deploy, applications, sync, zabbix-portal/*, allow
+        - p, proj:zabbix-portal:deploy, applications, get, zabbix-portal/*, allow
+      groups:
+        - zabbix-portal-deployers

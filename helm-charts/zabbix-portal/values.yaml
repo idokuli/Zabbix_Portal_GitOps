@@ -1,0 +1,81 @@
+# Umbrella chart base values — keys MUST match sub-chart names in Chart.yaml.
+# Image tags are NOT set here — they live in environments/<env>/values.yaml
+# and are updated automatically by the CI pipeline on each release.
+
+backend:
+  image:
+    # PROJECT-SPECIFIC: set to your Artifactory registry path
+    repository: <your-artifactory-registry>/backend  # e.g. registry.example.com/zabbix-portal/backend
+    tag: ""       # set in environments/<env>/values.yaml by CI
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  serviceAccount:
+    create: false
+
+  podSecurityContext: {}
+
+  securityContext: {}
+
+  resources:
+    requests:
+      cpu: "200m"
+      memory: 256Mi
+    limits:
+      cpu: "1000m"
+      memory: 1Gi
+
+  # PROJECT-SPECIFIC: create these Secrets/ConfigMaps before first deploy:
+  #   kubectl create secret generic overwatch-backend-secrets \
+  #     --from-literal=ZABBIX_URL=http://your-zabbix \
+  #     --from-literal=ZABBIX_USER=Admin \
+  #     --from-literal=ZABBIX_PASS=<pass> \
+  #     --from-literal=SECRET_KEY=<random-hex-32> \
+  #     --from-literal=DATABASE_URL=postgresql://user:pass@host:5432/zabbix_portal \
+  #     -n <namespace>
+  #
+  #   kubectl create configmap overwatch-config-map \
+  #     --from-literal=ALLOWED_ORIGINS=https://your-frontend-host \
+  #     --from-literal=BACKEND_URL=http://your-backend-host \
+  #     -n <namespace>
+  existingSecret: "overwatch-backend-secrets"    # ZABBIX_URL, ZABBIX_USER, ZABBIX_PASS, SECRET_KEY, DATABASE_URL
+  existingConfigMap: "overwatch-config-map"      # ALLOWED_ORIGINS, BACKEND_URL
+
+  env: {}
+
+frontend:
+  image:
+    # PROJECT-SPECIFIC: set to your Artifactory registry path
+    repository: <your-artifactory-registry>/frontend  # e.g. registry.example.com/zabbix-portal/frontend
+    tag: ""       # set in environments/<env>/values.yaml by CI
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  serviceAccount:
+    create: false
+
+  podSecurityContext: {}
+
+  securityContext: {}
+
+  route:
+    enabled: true
+    host: ""    # leave empty — OpenShift auto-generates hostname from cluster domain
+    tls:
+      enabled: false
+      termination: edge
+
+  resources:
+    requests:
+      cpu: "100m"
+      memory: 128Mi
+    limits:
+      cpu: "500m"
+      memory: 512Mi
+
+  existingSecret: "overwatch-frontend-secrets"
+
+# NOTE: PostgreSQL is NOT deployed by this chart — it is a shared/external database.
+# The backend reaches it via DATABASE_URL from overwatch-backend-secrets.
