@@ -1,0 +1,39 @@
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: overwatch-production
+  namespace: "<your-prod-argocd-namespace>"      # PROJECT-SPECIFIC: namespace where ArgoCD is installed on production
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: "<your-gitops-repo-url>"       # PROJECT-SPECIFIC: URL of this GitOps repo
+    targetRevision: main
+    path: helm-charts/overwatch
+    helm:
+      releaseName: overwatch-production
+      valueFiles:
+        - values.yaml
+        - "../../environments/production/values.yaml"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: overwatch-production         # PROJECT-SPECIFIC: target namespace
+  syncPolicy:
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+      - ServerSideApply=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas

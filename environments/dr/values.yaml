@@ -1,5 +1,5 @@
 ---
-# DR environment — merged on top of charts/zabbix-portal/values.yaml by ArgoCD.
+# DR environment — merged on top of charts/overwatch/values.yaml by ArgoCD.
 # Image tags on lines marked "# MANAGED BY CI" are updated automatically by the
 # CI pipeline after each successful image build. ArgoCD sync for DR requires
 # manual approval — update here triggers a pending sync, not an automatic rollout.

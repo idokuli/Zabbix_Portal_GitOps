@@ -53,7 +53,7 @@ helm:lint:
     - echo "── Linting frontend chart ───────────────────────────"
     - helm lint helm-charts/frontend/
     - echo "── Linting umbrella chart ───────────────────────────"
-    - helm lint helm-charts/zabbix-portal/
+    - helm lint helm-charts/overwatch/
     - echo "── helm lint passed."
   rules:
     - if: $CI_COMMIT_BRANCH
@@ -71,13 +71,14 @@ helm:template:
   stage: validate
   needs:
     - helm:lint
+    - yamllint
   script:
     - echo "── Templating staging ───────────────────────────────"
-    - helm template zabbix-portal helm-charts/zabbix-portal/ -f environments/staging/values.yaml > /dev/null
+    - helm template overwatch helm-charts/overwatch/ -f environments/staging/values.yaml > /dev/null
     - echo "── Templating production ────────────────────────────"
-    - helm template zabbix-portal helm-charts/zabbix-portal/ -f environments/production/values.yaml > /dev/null
+    - helm template overwatch helm-charts/overwatch/ -f environments/production/values.yaml > /dev/null
     - echo "── Templating dr ────────────────────────────────────"
-    - helm template zabbix-portal helm-charts/zabbix-portal/ -f environments/dr/values.yaml > /dev/null
+    - helm template overwatch helm-charts/overwatch/ -f environments/dr/values.yaml > /dev/null
     - echo "── helm template passed for all environments."
   rules:
     - if: $CI_COMMIT_BRANCH
