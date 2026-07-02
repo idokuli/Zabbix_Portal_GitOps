@@ -1,3 +1,4 @@
+---
 stages:
   - lint
   - validate
@@ -8,8 +9,8 @@ stages:
 variables:
   RUNNER_TAG: "<your-runner-tag>"       # GitLab runner tag (e.g. docker, staging-runner)
   HELM_IMAGE: "<your-helm-image>"       # internal Helm image (e.g. your-registry/helm:latest)
+  # must have pip available — yamllint is installed at runtime
   PYTHON_IMAGE: "<your-python-image>"   # internal Python image (e.g. your-registry/python:3.12-slim)
-                                        # must have pip available — yamllint is installed at runtime
 
 .base:
   tags:

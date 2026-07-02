@@ -7,16 +7,16 @@ metadata:
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
-  project: default
+  project: terminal
   source:
     repoURL: "<your-gitops-repo-url>"       # PROJECT-SPECIFIC: URL of this GitOps repo
-    targetRevision: main
+    targetRevision: HEAD
     path: helm-charts/overwatch
     helm:
       releaseName: overwatch-dr
       valueFiles:
         - values.yaml
-        - "../../environments/dr/values.yaml"
+        - values-dr.yaml
   destination:
     server: https://kubernetes.default.svc
     namespace: overwatch-dr                 # PROJECT-SPECIFIC: target namespace
