@@ -5,7 +5,7 @@
 
 backend:
   image:
-    tag: "latest"   # MANAGED BY CI — do not edit
+    tag: "latest"   # MANAGED BY CI:backend — do not edit
 
   replicaCount: 1
 
@@ -14,6 +14,6 @@ backend:
 
 frontend:
   image:
-    tag: "latest"   # MANAGED BY CI — do not edit
+    tag: "latest"   # MANAGED BY CI:frontend — do not edit
 
   replicaCount: 1
