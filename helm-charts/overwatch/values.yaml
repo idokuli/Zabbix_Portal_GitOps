@@ -1,81 +1,151 @@
-# Umbrella chart base values — keys MUST match sub-chart names in Chart.yaml.
-# Image tags are NOT set here — they live in environments/<env>/values.yaml
-# and are updated automatically by the CI pipeline on each release.
+---
+# Base values for every environment. values-<env>.yaml is merged on top by ArgoCD.
+# All keys the library accepts: charts/helm-common/values.yaml.
+# Image tags are set in values-<env>.yaml.
+#
+# `env` is a list: an environment file that sets it replaces the whole list.
+#
+# Create these before the first deploy:
+#   oc create secret generic overwatch-backend-secrets -n <namespace> \
+#     --from-literal=ZABBIX_URL=http://your-zabbix --from-literal=ZABBIX_USER=Admin \
+#     --from-literal=ZABBIX_PASS=<pass> --from-literal=SECRET_KEY=<random-hex-32> \
+#     --from-literal=DATABASE_URL=postgresql://user:pass@host:5432/zabbix_portal
+#   oc create configmap overwatch-config-map -n <namespace> \
+#     --from-literal=ALLOWED_ORIGINS=https://your-frontend-host \
+#     --from-literal=BACKEND_URL=http://<release>-backend:6769
+#   oc create secret generic overwatch-frontend-secrets -n <namespace> \
+#     --from-literal=BACKEND_URL=http://<release>-backend:6769
+#
+# PostgreSQL is shared/external and not deployed here (DATABASE_URL points at it).
 
-backend:
-  image:
-    # PROJECT-SPECIFIC: set to your Artifactory registry path
-    repository: <your-artifactory-registry>/backend  # e.g. registry.example.com/zabbix-portal/backend
-    tag: ""       # set in environments/<env>/values.yaml by CI
-    pullPolicy: IfNotPresent
+helm-common:
+  # --- Logs and traces --------------------------------------------------------------------
+  # Each workload with `opensearch.enabled: true` gets its own Data Prepper, and with
+  # `otelCollector.enabled: true` its own OpenTelemetry Collector:
+  #   logs:   app -> Data Prepper -> OpenSearch
+  #   traces: app -> collector (HTTP) -> Data Prepper (gRPC) -> OpenSearch
+  # The library sets DATA_PREPPER_URL and the OTEL_* variables on the app.
+  # Needed in OpenSearch first, none of it is created by this chart:
+  #   - a writer user with write access to <team>-* and otel-v1-apm-*
+  #   - an index template for *-logs-stream with data_stream, in place BEFORE the first log
+  opensearch:
+    team: "your-team"   # CHANGE: your OpenSearch team name, lowercase; first part of the index name
+    hosts:
+      - "https://opensearch.<platform-namespace>.svc:9200"   # CHANGE: OpenSearch address, as reached from this cluster
+    existingSecret: "<opensearch-writer-secret>"   # CHANGE: Secret in the release namespace with keys username and password
+    insecure: true      # encrypted, but the certificate is NOT checked (see caSecret in the library)
+    image:
+      repository: <your-artifactory-registry>/data-prepper   # CHANGE: your mirrored Data Prepper image
+      tag: "v2.17.1"    # CHANGE if your mirror uses another tag
+    otelCollector:
+      image:
+        repository: <your-artifactory-registry>/opentelemetry-collector   # CHANGE: your mirrored collector image
+        tag: "0.130.0"  # CHANGE if your mirror uses another tag
 
-  replicaCount: 1
+  components:
+    workloads:
+      deployment:
+        backend:
+          enabled: true
+          image:
+            repository: <your-artifactory-registry>/backend   # CHANGE: your registry path
+            tag: ""     # set in values-<env>.yaml
+            pullPolicy: IfNotPresent
+          replicaCount: 1
+          opensearch:
+            enabled: true
+            name: overwatch-backend   # index: <team>-<env>-overwatch-backend-logs-stream
+            otelCollector:
+              enabled: true
+          containerPorts:
+            - {name: http, containerPort: 6769, protocol: TCP}
+          env:
+            - {name: LOG_LEVEL, value: INFO}
+          configMaps:
+            - name: config
+              create: false
+              existingConfigMapName: overwatch-config-map   # ALLOWED_ORIGINS, BACKEND_URL
+              envFrom: true
+          secrets:
+            - name: secrets
+              create: false
+              existingSecretName: overwatch-backend-secrets   # ZABBIX_*, SECRET_KEY, DATABASE_URL
+              envFrom: true
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {cpu: 1000m, memory: 1Gi}
+          livenessProbe:
+            httpGet: {path: /health, port: 6769}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /health, port: 6769}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          extraVolumes:
+            - {name: tmp, emptyDir: {}}
+          extraVolumeMounts:
+            - {name: tmp, mountPath: /tmp}
 
-  serviceAccount:
-    create: false
+        frontend:
+          enabled: true
+          image:
+            repository: <your-artifactory-registry>/frontend   # CHANGE: your registry path
+            tag: ""     # set in values-<env>.yaml
+            pullPolicy: IfNotPresent
+          replicaCount: 1
+          opensearch:
+            enabled: true
+            name: overwatch-frontend   # index: <team>-<env>-overwatch-frontend-logs-stream
+            otelCollector:
+              enabled: true
+          containerPorts:
+            - {name: http, containerPort: 42069, protocol: TCP}
+          secrets:
+            - name: secrets
+              create: false
+              existingSecretName: overwatch-frontend-secrets   # BACKEND_URL, REFRESH_INTERVAL
+              envFrom: true
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          livenessProbe:
+            httpGet: {path: /api/ping, port: 42069}
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /api/ping, port: 42069}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          extraVolumes:
+            - {name: tmp, emptyDir: {}}
+          extraVolumeMounts:
+            - {name: tmp, mountPath: /tmp}
 
-  podSecurityContext: {}
-
-  securityContext: {}
-
-  resources:
-    requests:
-      cpu: "200m"
-      memory: 256Mi
-    limits:
-      cpu: "1000m"
-      memory: 1Gi
-
-  # PROJECT-SPECIFIC: create these Secrets/ConfigMaps before first deploy:
-  #   kubectl create secret generic overwatch-backend-secrets \
-  #     --from-literal=ZABBIX_URL=http://your-zabbix \
-  #     --from-literal=ZABBIX_USER=Admin \
-  #     --from-literal=ZABBIX_PASS=<pass> \
-  #     --from-literal=SECRET_KEY=<random-hex-32> \
-  #     --from-literal=DATABASE_URL=postgresql://user:pass@host:5432/zabbix_portal \
-  #     -n <namespace>
-  #
-  #   kubectl create configmap overwatch-config-map \
-  #     --from-literal=ALLOWED_ORIGINS=https://your-frontend-host \
-  #     --from-literal=BACKEND_URL=http://your-backend-host \
-  #     -n <namespace>
-  existingSecret: "overwatch-backend-secrets"    # ZABBIX_URL, ZABBIX_USER, ZABBIX_PASS, SECRET_KEY, DATABASE_URL
-  existingConfigMap: "overwatch-config-map"      # ALLOWED_ORIGINS, BACKEND_URL
-
-  env: {}
-
-frontend:
-  image:
-    # PROJECT-SPECIFIC: set to your Artifactory registry path
-    repository: <your-artifactory-registry>/frontend  # e.g. registry.example.com/zabbix-portal/frontend
-    tag: ""       # set in environments/<env>/values.yaml by CI
-    pullPolicy: IfNotPresent
-
-  replicaCount: 1
-
-  serviceAccount:
-    create: false
-
-  podSecurityContext: {}
-
-  securityContext: {}
-
-  route:
-    enabled: true
-    host: ""    # leave empty — OpenShift auto-generates hostname from cluster domain
-    tls:
-      enabled: false
-      termination: edge
-
-  resources:
-    requests:
-      cpu: "100m"
-      memory: 128Mi
-    limits:
-      cpu: "500m"
-      memory: 512Mi
-
-  existingSecret: "overwatch-frontend-secrets"
-
-# NOTE: PostgreSQL is NOT deployed by this chart — it is a shared/external database.
-# The backend reaches it via DATABASE_URL from overwatch-backend-secrets.
+    networking:
+      service:
+        backend:
+          enabled: true
+          ports:
+            - {name: http, port: 6769, targetPort: http, protocol: TCP}
+        frontend:
+          enabled: true
+          ports:
+            - {name: http, port: 42069, targetPort: http, protocol: TCP}
+      route:
+        frontend:
+          enabled: true
+          host: ""      # empty: OpenShift generates the hostname from the cluster domain
+          port:
+            targetPort: http
+          tls:
+            enabled: false
+            termination: edge

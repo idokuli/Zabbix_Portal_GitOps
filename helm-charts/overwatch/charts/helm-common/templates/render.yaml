@@ -1,0 +1,54 @@
+{{/*
+The one real (non-underscore) template file in this chart - everything
+else under templates/ is a `_`-prefixed named-template partial and never
+renders on its own. This is what makes helm-common a zero-template-file
+dependency: declare it, put `components:` under a `helm-common:` key in
+your own values.yaml, and every resource renders automatically. No
+wrapper template needed in the consuming chart.
+
+This only works because helm-common is `type: application` (a real
+subchart), not `type: library` - Helm renders a real subchart's own
+templates automatically as part of the parent release, using values
+scoped under the dependency's name (`helm-common:` here, since that's
+this chart's `name` in Chart.yaml). A library chart's template output is
+always discarded, regardless of what's in it - see the "Reference ->
+Partials -> Component" docs for the values shape this loop expects.
+
+Caveat worth knowing: because this renders inside helm-common's own
+subchart context, `.Chart` here is helm-common's OWN Chart.yaml, not the
+consuming chart's - so the standard `helm.sh/chart` and
+`app.kubernetes.io/version` labels on every resource reflect helm-common's
+own name/version, not the app's. That's an unavoidable consequence of
+Helm's subchart template scoping, not a bug.
+
+The first loop below (`sharedResources`) renders ConfigMaps/Secrets/PVCs
+that multiple component instances mount without any one instance owning
+them - see "Reference -> Partials -> Shared Resource" and
+_component.tpl's own `usedBy` wiring for the other half of the
+mechanism.
+
+The third loop (`apps`) is the app-first alternative to
+`components:` - one key per app, everything for that app (image,
+service, route, autoscaling, ...) nested underneath instead of
+organized by resource type first. See _app.tpl's own doc comment - in
+particular, each app's own `enabled: false` skips it entirely, which is
+what lets one shared chart serve "one release per app" (each release
+flips exactly one app's `enabled` on) as well as the default "one
+release, many apps" shape.
+*/}}
+{{- range $type, $instances := .Values.sharedResources }}
+{{- range $name, $spec := $instances }}
+{{ include "helm-common.sharedResource" (dict "root" $ "type" $type "name" $name "spec" $spec) }}
+{{- end }}
+{{- end }}
+{{- include "helm-common.dataPrepper.validate" . }}
+{{- range $category, $types := .Values.components }}
+{{- range $type, $instances := $types }}
+{{- range $name, $spec := $instances }}
+{{ include "helm-common.component" (dict "root" $ "type" $type "name" $name "spec" $spec) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range $name, $app := .Values.apps }}
+{{ include "helm-common.app" (dict "root" $ "name" $name "app" $app) }}
+{{- end }}

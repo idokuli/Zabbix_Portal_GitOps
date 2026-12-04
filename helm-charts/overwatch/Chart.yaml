@@ -1,14 +1,12 @@
 apiVersion: v2
 # PROJECT-SPECIFIC: rename 'name' and 'description' when reusing for a new project.
 name: overwatch
-description: Overwatch umbrella chart
+description: Overwatch - every resource is rendered by helm-common from this chart's values
 type: application
-version: 0.1.0
+version: 0.3.0
 appVersion: "1.0.0"
-# Sub-charts are vendored in charts/ — no repository field needed.
-# Run `helm dep build` only if you remove the charts/ directory (re-vendors from file://).
 dependencies:
-  - name: backend
-    version: "0.1.0"
-  - name: frontend
-    version: "0.1.0"
+  # Shared chart, vendored in charts/helm-common (a copy of Helm-Library/helm-common).
+  # It renders everything under `helm-common:` in values.yaml, so this chart has no templates.
+  - name: helm-common
+    version: "1.0.0"

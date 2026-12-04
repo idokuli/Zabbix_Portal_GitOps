@@ -1,36 +1,23 @@
 ---
-# Production environment — merged on top of charts/overwatch/values.yaml by ArgoCD.
+# Production environment — merged on top of values.yaml by ArgoCD.
 # Image tags on lines marked "# MANAGED BY CI" are updated automatically by the
-# CI pipeline after each successful image build. ArgoCD sync for production requires
-# manual approval — update here triggers a pending sync, not an automatic rollout.
+# CI pipeline after each successful image build.
+# ArgoCD sync for production requires manual approval.
 
-backend:
-  image:
-    tag: "latest"   # MANAGED BY CI:backend — do not edit
+helm-common:
+  opensearch:
+    environment: production   # part of the index names, so environments stay apart
 
-  replicaCount: 1
-
-  env:
-    LOG_LEVEL: "WARNING"   # production: warnings and errors only
-
-  resources:
-    requests:
-      cpu: "200m"
-      memory: 256Mi
-    limits:
-      cpu: "1000m"
-      memory: 1Gi
-
-frontend:
-  image:
-    tag: "latest"   # MANAGED BY CI:frontend — do not edit
-
-  replicaCount: 1
-
-  resources:
-    requests:
-      cpu: "100m"
-      memory: 128Mi
-    limits:
-      cpu: "500m"
-      memory: 512Mi
+  components:
+    workloads:
+      deployment:
+        backend:
+          image:
+            tag: "latest"   # MANAGED BY CI:backend — do not edit
+          replicaCount: 1
+          env:
+            - {name: LOG_LEVEL, value: WARNING}   # production: warnings and errors only
+        frontend:
+          image:
+            tag: "latest"   # MANAGED BY CI:frontend — do not edit
+          replicaCount: 1

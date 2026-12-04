@@ -17,7 +17,7 @@ variables:
     - $RUNNER_TAG
 
 # =============================================================================
-# yamllint — validates pure-YAML files (argocd/ and environments/).
+# yamllint — validates pure-YAML files (argocd/ and helm-charts/overwatch/ values).
 # Helm template files are excluded: the {{ }} Go syntax is not valid YAML.
 # Those are covered by helm:lint and helm:template below.
 # =============================================================================
@@ -31,16 +31,17 @@ yamllint:
     - pip install yamllint --quiet
     - echo "── Linting argocd/ ──────────────────────────────────"
     - yamllint -c .yamllint.yaml argocd/
-    - echo "── Linting environments/ ────────────────────────────"
-    - yamllint -c .yamllint.yaml environments/
+    - echo "── Linting values files ─────────────────────────────"
+    - yamllint -c .yamllint.yaml helm-charts/overwatch/values-staging.yaml
+    - yamllint -c .yamllint.yaml helm-charts/overwatch/values-production.yaml
+    - yamllint -c .yamllint.yaml helm-charts/overwatch/values-dr.yaml
     - echo "── yamllint passed."
   rules:
     - if: $CI_COMMIT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
 # =============================================================================
-# helm:lint — validates chart structure and values for each sub-chart and
-# the umbrella chart.
+# helm:lint — validates the chart with each environment's values.
 # =============================================================================
 helm:lint:
   extends: .base
@@ -49,12 +50,9 @@ helm:lint:
     entrypoint: [""]
   stage: lint
   script:
-    - echo "── Linting backend chart ────────────────────────────"
-    - helm lint helm-charts/backend/
-    - echo "── Linting frontend chart ───────────────────────────"
-    - helm lint helm-charts/frontend/
-    - echo "── Linting umbrella chart ───────────────────────────"
-    - helm lint helm-charts/overwatch/
+    - helm lint helm-charts/overwatch/ -f helm-charts/overwatch/values-staging.yaml
+    - helm lint helm-charts/overwatch/ -f helm-charts/overwatch/values-production.yaml
+    - helm lint helm-charts/overwatch/ -f helm-charts/overwatch/values-dr.yaml
     - echo "── helm lint passed."
   rules:
     - if: $CI_COMMIT_BRANCH
@@ -75,11 +73,11 @@ helm:template:
     - yamllint
   script:
     - echo "── Templating staging ───────────────────────────────"
-    - helm template overwatch helm-charts/overwatch/ -f environments/staging/values.yaml > /dev/null
+    - helm template overwatch helm-charts/overwatch/ -f helm-charts/overwatch/values-staging.yaml > /dev/null
     - echo "── Templating production ────────────────────────────"
-    - helm template overwatch helm-charts/overwatch/ -f environments/production/values.yaml > /dev/null
+    - helm template overwatch helm-charts/overwatch/ -f helm-charts/overwatch/values-production.yaml > /dev/null
     - echo "── Templating dr ────────────────────────────────────"
-    - helm template overwatch helm-charts/overwatch/ -f environments/dr/values.yaml > /dev/null
+    - helm template overwatch helm-charts/overwatch/ -f helm-charts/overwatch/values-dr.yaml > /dev/null
     - echo "── helm template passed for all environments."
   rules:
     - if: $CI_COMMIT_BRANCH

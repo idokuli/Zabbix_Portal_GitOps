@@ -1,0 +1,336 @@
+# Default values for helm-common as a real (type: application) dependency.
+# These ARE live defaults - Helm merges this file under the `helm-common:`
+# key in your consuming chart's own values.yaml automatically, same as any
+# other subchart. Everything below this point (nameOverride through the
+# per-resource-type blocks) only matters if you're calling helm-common's
+# named templates directly from your OWN wrapper template files (the
+# single-app, flat pod-spec pattern) - see Getting Started / Tutorial.
+#
+# If you're using the components: dispatcher (the default, multi-app
+# pattern - see Concepts -> Multiple apps, one release), none of this
+# applies: put `components: {}` (populated) under `helm-common:` instead,
+# and templates/render.yaml in this chart renders everything automatically.
+components: {}
+
+# --- A Data Prepper per workload -----------------------------------------------------------
+# A deployment / statefulset / job / cronjob under components: with
+#     opensearch: {enabled: true}
+# gets its own Data Prepper, and the env var DATA_PREPPER_URL that its app POSTs JSON logs to.
+# Logs are written as <team>[-<environment>]-<name>-logs-stream (or dated indices). <name> is
+# opensearch.name, else the workload's fullnameOverride, else nameOverride, else its key.
+# The values below apply to every such workload; any of them can be set again under
+# <workload>.opensearch. Not created by this library: the OpenSearch user and role (they need
+# write access to <team>-*), and the *-logs-stream index template for data streams.
+opensearch:
+  team: ""                  # REQUIRED, first part of every log name, e.g. devops
+  environment: ""           # optional second part, e.g. staging (if environments share OpenSearch)
+  hosts: []                 # REQUIRED, e.g. ["https://opensearch.<namespace>.svc:9200"]
+  # The OpenSearch login, one of two ways:
+  existingSecret: ""        # a Secret with keys username and password (nothing secret in values)
+  username: ""              # or these two: the library puts them into a Secret
+  password: ""
+  insecure: true            # true = encrypted, but OpenSearch's certificate is NOT checked
+  caSecret: ""              # to check it: set insecure: false and name a Secret with key ca.pem
+  dataStream: true          # false = dated indices
+  indexSuffix: "-logs-%{yyyy.MM.dd}"   # used when dataStream is false
+  traces: false             # true = also take OTLP/gRPC traces on port 21890 (shared otel-v1-apm-* indices)
+  podNameInIndex: false     # true = the Data Prepper's pod name in the log name: <name>-<pod>-logs-stream
+  # An OpenTelemetry Collector next to the Data Prepper. The app sends traces to it over OTLP/HTTP
+  # (the OTEL_* env vars are set for you) and it forwards them over gRPC. Turns traces on.
+  otelCollector:
+    enabled: false
+    image:
+      repository: ""        # REQUIRED when enabled, e.g. <your-registry>/opentelemetry-collector
+      tag: "0.130.0"
+      pullPolicy: IfNotPresent
+    replicaCount: 1
+    resources:
+      requests: {cpu: 100m, memory: 256Mi}
+      limits: {cpu: 500m, memory: 512Mi}
+  urlEnvName: DATA_PREPPER_URL
+  image:
+    repository: ""          # REQUIRED, your Data Prepper image
+    tag: "v2.17.1"
+    pullPolicy: IfNotPresent
+  imagePullSecrets: []
+  replicaCount: 1
+  resources:
+    requests: {cpu: "1", memory: 2Gi}
+    limits: {cpu: "2", memory: 4Gi}
+
+# ConfigMaps/Secrets/PVCs mounted by MULTIPLE component instances, declared
+# once instead of duplicated as a create:false reference in every instance
+# that mounts it - see Reference -> Partials -> Shared Resource.
+# sharedResources:
+#   persistence:
+#     shared-data:
+#       size: 10Gi
+#       accessModes: [ReadWriteMany]
+#       mountPath: /data
+#       usedBy: [backend, frontend]   # component instance names that mount it
+sharedResources: {}
+
+# App-first alternative to components: - one key per app, everything
+# for that app nested underneath (image, service, route, autoscaling,
+# ...) instead of organized by resource type first. Each app's own
+# `enabled: false` skips it entirely - see Reference -> Partials -> App.
+# NOTE: this key is "apps", not "deployment" - "deployment" is already
+# taken below (the flat single-app pattern's own field) and colliding
+# the two breaks both.
+# apps:
+#   backend:
+#     enabled: true
+#     image: {repository: "", tag: ""}
+#     deployment: {enabled: true, replicaCount: 2}
+#     service: {enabled: true, ports: [{name: http, port: 80, targetPort: 8080}]}
+apps: {}
+
+nameOverride: ""
+fullnameOverride: ""
+
+commonLabels: {}
+commonAnnotations: {}   # merged into every resource's annotations (resource-specific annotations win on key collisions)
+
+# --- container image & main container ---
+image:
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+command: []
+args: []
+workingDir: ""
+
+containerPorts: []
+# - name: http
+#   containerPort: 8080
+#   protocol: TCP
+
+env: []
+# - name: LOG_LEVEL
+#   value: info
+
+envFrom: []
+# raw extra envFrom entries, appended after the auto-generated ones from
+# configMaps/secrets marked envFrom: true
+
+resources: {}
+securityContext: {}
+podSecurityContext: {}
+
+livenessProbe: {}
+readinessProbe: {}
+startupProbe: {}
+
+# --- extra containers / init containers ---
+extraContainers: []
+initContainers: []
+# - name: migrate
+#   image: myapp:1.2.3
+#   command: ["./migrate.sh"]
+#   mountCommonVolumes: false
+
+# --- pod scheduling ---
+serviceAccount:
+  name: ""
+nodeSelector: {}
+affinity: {}
+tolerations: []
+topologySpreadConstraints: []
+terminationGracePeriodSeconds: null
+restartPolicy: ""   # set to Never/OnFailure for Job & CronJob values.yaml
+
+podLabels: {}
+podAnnotations: {}
+
+# --- ConfigMaps: created here (create: true) or referencing an existing
+# ConfigMap already on the cluster (create: false) ---
+configMaps: []
+# - name: app-config          # used as volume name, and as the resource
+#                              # name suffix "<fullname>-app-config" when created
+#   create: true
+#   data:
+#     APP_MODE: production
+#   mountPath: /etc/config     # omit to not mount as a volume
+#   subPath: ""
+#   readOnly: true
+#   envFrom: false             # inject via envFrom instead of / in addition to mounting
+# - name: legacy-config
+#   create: false              # already exists on OpenShift - just reference it
+#   existingConfigMapName: legacy-config
+#   mountPath: /etc/legacy
+
+# --- Secrets: same create-vs-existing semantics as configMaps ---
+secrets: []
+# - name: db-creds
+#   create: false
+#   existingSecretName: db-creds
+#   mountPath: /etc/secret/db
+#   envFrom: true
+
+# --- TLS Secrets (type: kubernetes.io/tls): same create-vs-existing
+# semantics as secrets, mounted the same way ---
+tlsSecrets: []
+# - name: app-tls
+#   create: true
+#   cert: |
+#     -----BEGIN CERTIFICATE-----
+#     ...
+#     -----END CERTIFICATE-----
+#   key: |
+#     -----BEGIN PRIVATE KEY-----
+#     ...
+#     -----END PRIVATE KEY-----
+#   caCertificate: ""          # optional, written as ca.crt
+#   mountPath: /etc/tls
+# - name: external-tls
+#   create: false               # already exists (e.g. cert-manager-issued)
+#   existingSecretName: external-tls
+#   mountPath: /etc/tls
+
+# --- PersistentVolumeClaims: same create-vs-existing semantics ---
+persistence: []
+# - name: data
+#   create: true
+#   size: 10Gi
+#   accessModes: [ReadWriteOnce]
+#   storageClass: ""
+#   mountPath: /data
+# - name: shared
+#   create: false
+#   existingClaim: shared-pvc
+#   mountPath: /shared
+
+# raw passthrough, appended after the generated volumes/volumeMounts above
+extraVolumes: []
+extraVolumeMounts: []
+
+# --- Deployment ---
+deployment:
+  enabled: false
+  replicaCount: 1
+  strategy: {}
+  revisionHistoryLimit: null
+  annotations: {}
+
+# --- StatefulSet ---
+statefulset:
+  enabled: false
+  replicaCount: 1
+  serviceName: ""
+  podManagementPolicy: ""
+  updateStrategy: {}
+  volumeClaimTemplates: []
+  annotations: {}
+
+# --- Job ---
+job:
+  enabled: false
+  completions: null
+  parallelism: null
+  backoffLimit: 6
+  activeDeadlineSeconds: null
+  ttlSecondsAfterFinished: null
+  annotations: {}
+
+# --- CronJob ---
+cronjob:
+  enabled: false
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  suspend: false
+  startingDeadlineSeconds: null
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  completions: null
+  parallelism: null
+  backoffLimit: 6
+  activeDeadlineSeconds: null
+  ttlSecondsAfterFinished: null
+  annotations: {}
+
+# --- Service ---
+service:
+  enabled: false
+  type: ClusterIP
+  ports: []
+  # - name: http
+  #   port: 80
+  #   targetPort: 8080
+  #   protocol: TCP
+  labels: {}
+  annotations: {}
+
+# --- Route (OpenShift) ---
+route:
+  enabled: false
+  host: ""
+  path: ""
+  wildcardPolicy: ""
+  port:
+    targetPort: http
+  tls:
+    enabled: false
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+    certificate: ""
+    key: ""
+    caCertificate: ""
+    destinationCACertificate: ""   # reencrypt only: CA that signed the backend's certificate (the router verifies the Service with it)
+  annotations: {}
+
+# --- Ingress ---
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  labels: {}
+  hosts: []
+  # - host: myapp.example.com
+  #   paths:
+  #     - path: /
+  #       pathType: Prefix
+  #       port: http          # matches a service.ports[].name, or a raw number
+  tls: []
+  # - secretName: app-tls      # e.g. one of tlsSecrets[].name above
+  #   hosts:
+  #     - myapp.example.com
+
+# --- HorizontalPodAutoscaler ---
+# Mutually exclusive with `keda` below - pick one.
+autoscaling:
+  enabled: false
+  targetKind: ""   # defaults to StatefulSet if statefulset.enabled, else Deployment
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: null
+  metrics: []
+  behavior: {}
+  annotations: {}
+
+# --- KEDA ScaledObject ---
+# Mutually exclusive with `autoscaling` above - KEDA creates its own HPA once
+# triggers are defined, so don't enable both for the same workload.
+keda:
+  enabled: false
+  targetKind: ""   # defaults to StatefulSet if statefulset.enabled, else Deployment
+  pollingInterval: 30
+  cooldownPeriod: 300
+  minReplicaCount: 1
+  maxReplicaCount: 5
+  idleReplicaCount: null
+  fallback: {}
+  advanced: {}
+  annotations: {}
+  triggers: []
+  # - type: cpu
+  #   metadata:
+  #     type: Utilization
+  #     value: "80"
+  # - type: prometheus
+  #   metadata:
+  #     serverAddress: http://prometheus.monitoring:9090
+  #     query: sum(rate(http_requests_total[2m]))
+  #     threshold: "100"

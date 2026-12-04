@@ -1,19 +1,22 @@
 ---
-# Staging environment — merged on top of charts/overwatch/values.yaml by ArgoCD.
+# Staging environment — merged on top of values.yaml by ArgoCD.
 # Image tags on lines marked "# MANAGED BY CI" are updated automatically by the
-# CI pipeline after each successful image build. Do not edit those lines manually.
+# CI pipeline after each successful image build.
 
-backend:
-  image:
-    tag: "latest"   # MANAGED BY CI:backend — do not edit
+helm-common:
+  opensearch:
+    environment: staging   # part of the index names, so environments stay apart
 
-  replicaCount: 1
-
-  env:
-    LOG_LEVEL: "INFO"   # staging: full visibility
-
-frontend:
-  image:
-    tag: "latest"   # MANAGED BY CI:frontend — do not edit
-
-  replicaCount: 1
+  components:
+    workloads:
+      deployment:
+        backend:
+          image:
+            tag: "latest"   # MANAGED BY CI:backend — do not edit
+          replicaCount: 1
+          env:
+            - {name: LOG_LEVEL, value: INFO}   # staging: full visibility
+        frontend:
+          image:
+            tag: "latest"   # MANAGED BY CI:frontend — do not edit
+          replicaCount: 1
